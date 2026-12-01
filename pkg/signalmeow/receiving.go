@@ -529,11 +529,14 @@ func (cli *Client) handleDecryptedResult(
 	}
 
 	deviceID, _ := result.SenderAddress.DeviceID()
-	log.Trace().
-		Any("raw_data", rawContent).
-		Stringer("sender", theirServiceID).
-		Uint("sender_device", deviceID).
-		Msg("Raw event data")
+	if rawContent.GetStoryMessage() == nil && rawContent.GetSyncMessage().GetSent().GetStoryMessage() == nil &&
+		len(rawContent.GetSyncMessage().GetSent().GetStoryMessageRecipients()) == 0 {
+		log.Trace().
+			Any("raw_data", rawContent).
+			Stringer("sender", theirServiceID).
+			Uint("sender_device", deviceID).
+			Msg("Raw event data")
+	}
 	newLog := log.With().
 		Stringer("sender_name", theirServiceID).
 		Uint("sender_device_id", deviceID).
@@ -689,7 +692,14 @@ func (cli *Client) handleDecryptedResult(
 	case *signalpb.Content_NullMessage:
 		// This is intentionally ignored
 	case *signalpb.Content_StoryMessage:
-		// This is also ignored for now
+		handlerSuccess = true
+		if err == nil && !isBlocked && theirServiceID.Type == libsignalgo.ServiceIDTypeACI && content.StoryMessage != nil {
+			handlerSuccess = cli.handleEvent(&events.Story{
+				Sender:    theirServiceID.UUID,
+				Timestamp: envelope.GetClientTimestamp(),
+				Message:   content.StoryMessage,
+			})
+		}
 	default:
 		if rawContent.PniSignatureMessage == nil && rawContent.SenderKeyDistributionMessage == nil {
 			log.Warn().Type("content_type", content).Msg("Unrecognized message content type")
@@ -754,6 +764,18 @@ func (cli *Client) handleSyncMessage(ctx context.Context, msg *signalpb.SyncMess
 		}
 	case *signalpb.SyncMessage_Sent_:
 		syncSent := content.Sent
+		if syncSent.GetMessage() == nil && syncSent.GetEditMessage() == nil &&
+			(syncSent.GetStoryMessage() != nil ||
+				(syncSent.GetIsRecipientUpdate() && len(syncSent.GetStoryMessageRecipients()) > 0)) {
+			return cli.handleEvent(&events.Story{
+				Sender:          cli.Store.ACI,
+				Timestamp:       envelope.GetClientTimestamp(),
+				Message:         syncSent.GetStoryMessage(),
+				Distribution:    syncSent.GetStoryMessageRecipients(),
+				FromSentSync:    true,
+				RecipientUpdate: syncSent.GetIsRecipientUpdate(),
+			})
+		}
 		if syncSent.GetMessage() != nil || syncSent.GetEditMessage() != nil {
 			syncDestinationServiceID, err := ParseStringOrBinaryServiceID(syncSent.GetDestinationServiceId(), syncSent.GetDestinationServiceIdBinary())
 			if err != nil && !errors.Is(err, ErrEmptyUUIDInput) {

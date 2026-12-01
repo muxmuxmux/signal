@@ -36,11 +36,15 @@ import (
 	"go.mau.fi/mautrix-signal/pkg/msgconv"
 	"go.mau.fi/mautrix-signal/pkg/signalid"
 	"go.mau.fi/mautrix-signal/pkg/signalmeow"
+	"go.mau.fi/mautrix-signal/pkg/signalmeow/events"
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/store"
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/web"
 )
 
 type SignalConnector struct {
+	// StoryHandler is set by embedders before starting the connector.
+	StoryHandler func(*SignalClient, *events.Story) bool
+
 	MsgConv *msgconv.MessageConverter
 	Store   *store.Container
 	Bridge  *bridgev2.Bridge

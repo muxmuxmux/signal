@@ -47,6 +47,11 @@ import (
 
 func (s *SignalClient) handleSignalEvent(rawEvt events.SignalEvent) bool {
 	switch evt := rawEvt.(type) {
+	case *events.Story:
+		if s.Main.StoryHandler == nil {
+			return true
+		}
+		return s.Main.StoryHandler(s, evt)
 	case *events.ChatEvent:
 		wrapped := &Bv2ChatEvent{ChatEvent: evt, s: s}
 		if msg, ok := evt.Event.(*signalpb.DataMessage); ok && msg.GetIsViewOnce() {

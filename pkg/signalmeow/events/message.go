@@ -43,6 +43,19 @@ func (*PrimaryDeviceSeen) isSignalEvent()      {}
 func (*LoggedOut) isSignalEvent()              {}
 func (*IdentityChange) isSignalEvent()         {}
 
+// Story is delivered separately from chat events. Distribution is present only on
+// linked-device sent syncs. The attachment and group context are in Message.
+type Story struct {
+	Sender          uuid.UUID
+	Timestamp       uint64
+	Message         *signalpb.StoryMessage
+	Distribution    []*signalpb.SyncMessage_Sent_StoryMessageRecipient
+	FromSentSync    bool
+	RecipientUpdate bool
+}
+
+func (*Story) isSignalEvent() {}
+
 type MessageInfo struct {
 	Sender uuid.UUID
 	ChatID string

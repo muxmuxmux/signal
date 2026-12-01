@@ -64,6 +64,9 @@ type SignalWebsocket struct {
 	cancelConn    atomic.Pointer[context.CancelCauseFunc]
 
 	primaryDeviceIdle atomic.Bool
+
+	// ReceiveStories must be set before connecting the authenticated socket.
+	ReceiveStories bool
 }
 
 func NewSignalWebsocket(basicAuth *url.Userinfo) *SignalWebsocket {
@@ -301,7 +304,7 @@ func (s *SignalWebsocket) connectLoop(
 		}
 		isFirstConnect = false
 
-		ws, resp, err := OpenWebsocket(ctx, wsURL)
+		ws, resp, err := openWebsocket(ctx, wsURL, s.ReceiveStories)
 		if resp != nil {
 			if resp.StatusCode != 101 {
 				// Server didn't want to open websocket
@@ -699,12 +702,19 @@ func (s *SignalWebsocket) sendRequestInternal(
 }
 
 func OpenWebsocket(ctx context.Context, url string) (*websocket.Conn, *http.Response, error) {
+	return openWebsocket(ctx, url, false)
+}
+
+func openWebsocket(ctx context.Context, url string, receiveStories bool) (*websocket.Conn, *http.Response, error) {
 	opt := &websocket.DialOptions{
 		HTTPClient: SignalHTTPClient,
 		HTTPHeader: make(http.Header, 2),
 	}
 	opt.HTTPHeader.Set("User-Agent", UserAgent)
 	opt.HTTPHeader.Set("X-Signal-Agent", SignalAgent)
+	if receiveStories {
+		opt.HTTPHeader.Set("X-Signal-Receive-Stories", "true")
+	}
 	ws, resp, err := websocket.Dial(ctx, url, opt)
 	if ws != nil {
 		ws.SetReadLimit(1 << 20) // Increase read limit to 1MB from default of 32KB

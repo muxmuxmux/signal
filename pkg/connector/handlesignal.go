@@ -116,24 +116,51 @@ func (s *SignalClient) wrapCallEvent(evt *events.Call) bridgev2.RemoteMessage {
 }
 
 func convertCallEvent(ctx context.Context, portal *bridgev2.Portal, intent bridgev2.MatrixAPI, data *events.Call) (*bridgev2.ConvertedMessage, error) {
+	callType := event.BeeperActionMessageCallTypeVoice
+	if data.IsVideo {
+		callType = event.BeeperActionMessageCallTypeVideo
+	}
 	content := &event.MessageEventContent{
 		MsgType: event.MsgNotice,
+		BeeperActionMessage: &event.BeeperActionMessage{
+			Type:     event.BeeperActionMessageCall,
+			CallType: callType,
+		},
 	}
+	// The call's state, for clients that ring and record calls; Signal's hangup says how it ended.
+	state := "ended"
 	if data.IsRinging {
+		state = "ringing"
 		content.Body = "Incoming call"
+		if data.IsVideo {
+			content.Body = "Incoming video call"
+		}
 		if userID, _, _ := signalid.ParsePortalID(portal.ID); !userID.IsEmpty() {
 			content.MsgType = event.MsgText
 		}
-		content.BeeperActionMessage = &event.BeeperActionMessage{
-			Type: event.BeeperActionMessageCall,
-		}
 	} else {
-		content.Body = "Call ended"
+		switch data.Hangup {
+		case "accepted":
+			content.Body = "Call answered on another device"
+		case "declined":
+			content.Body = "Call declined on another device"
+			state = "rejected"
+		case "busy":
+			content.Body = "Call ended: busy"
+			state = "missed"
+		default:
+			content.Body = "Call ended"
+		}
+	}
+	extra := map[string]any{"most.call_state": state}
+	if data.CallID != 0 {
+		extra["most.call_id"] = fmt.Sprintf("sig:%d", data.CallID)
 	}
 	return &bridgev2.ConvertedMessage{
 		Parts: []*bridgev2.ConvertedMessagePart{{
 			Type:    event.EventMessage,
 			Content: content,
+			Extra:   extra,
 		}},
 	}, nil
 }

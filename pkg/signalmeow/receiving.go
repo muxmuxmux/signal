@@ -674,8 +674,9 @@ func (cli *Client) handleDecryptedResult(
 			})
 		}
 	case *signalpb.Content_CallMessage:
-		if !isBlocked && (content.CallMessage.Offer != nil || (content.CallMessage.Hangup != nil && content.CallMessage.Hangup.GetType() != signalpb.CallMessage_Hangup_HANGUP_ACCEPTED)) {
-			handlerSuccess = cli.handleEvent(&events.Call{
+		if !isBlocked && (content.CallMessage.Offer != nil || content.CallMessage.Hangup != nil) {
+			offer, hangup := content.CallMessage.Offer, content.CallMessage.Hangup
+			evt := &events.Call{
 				Info: events.MessageInfo{
 					Sender:          theirServiceID.UUID,
 					ChatID:          theirServiceID.String(),
@@ -683,8 +684,16 @@ func (cli *Client) handleDecryptedResult(
 				},
 				// CallMessage doesn't have its own timestamp, use one from the envelope
 				Timestamp: envelope.GetClientTimestamp(),
-				IsRinging: content.CallMessage.Offer != nil,
-			})
+				IsRinging: offer != nil,
+			}
+			if offer != nil {
+				evt.IsVideo = offer.GetType() == signalpb.CallMessage_Offer_OFFER_VIDEO_CALL
+				evt.CallID = offer.GetId()
+			} else {
+				evt.CallID = hangup.GetId()
+				evt.Hangup = strings.ToLower(strings.TrimPrefix(hangup.GetType().String(), "HANGUP_"))
+			}
+			handlerSuccess = cli.handleEvent(evt)
 		}
 	case *signalpb.Content_DecryptionErrorMessage:
 		// These should've been handled earlier

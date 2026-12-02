@@ -95,6 +95,13 @@ type Call struct {
 	Info      MessageInfo
 	Timestamp uint64
 	IsRinging bool
+	// IsVideo is set for a video call offer.
+	IsVideo bool
+	// CallID is the offer's or hangup's call ID, 0 when the message has none.
+	CallID uint64
+	// Hangup is the hangup type of an ended call: "normal", "accepted" (answered on another of
+	// the user's devices), "declined", "busy" or "need_permission"; "" for an offer.
+	Hangup string
 }
 
 type ContactList struct {

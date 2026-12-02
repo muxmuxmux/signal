@@ -44,6 +44,9 @@ import (
 type SignalConnector struct {
 	// StoryHandler is set by embedders before starting the connector.
 	StoryHandler func(*SignalClient, *events.Story) bool
+	// MayDeliveryReceipt, when set by embedders, decides whether an automatic delivery receipt
+	// goes out for a message in chat. Nil sends them all.
+	MayDeliveryReceipt func(login *bridgev2.UserLogin, chat networkid.PortalKey) bool
 
 	MsgConv *msgconv.MessageConverter
 	Store   *store.Container
@@ -137,6 +140,11 @@ func (s *SignalConnector) LoadUserLogin(ctx context.Context, login *bridgev2.Use
 			sc.handleSignalEvent,
 		)
 		sc.Client.ReceiveStories = s.StoryHandler != nil
+		if s.MayDeliveryReceipt != nil {
+			sc.Client.MayDeliveryReceipt = func(chatID string) bool {
+				return s.MayDeliveryReceipt(login, sc.makePortalKey(chatID))
+			}
+		}
 		sc.Client.SyncContactsOnConnect = s.Config.SyncContactsOnStartup &&
 			time.Since(login.Metadata.(*signalid.UserLoginMetadata).LastContactSync.Time) > 3*24*time.Hour
 	}

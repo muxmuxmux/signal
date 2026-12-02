@@ -706,7 +706,7 @@ func (cli *Client) handleDecryptedResult(
 		}
 	}
 
-	if sendDeliveryReceipt && handlerSuccess {
+	if sendDeliveryReceipt && handlerSuccess && cli.mayDeliveryReceipt(ctx, rawContent, theirServiceID) {
 		err = cli.sendDeliveryReceipts(ctx, []uint64{deliveryReceiptTS}, theirServiceID.UUID)
 		if err != nil {
 			log.Err(err).Msg("sendDeliveryReceipts error")
@@ -714,6 +714,31 @@ func (cli *Client) handleDecryptedResult(
 	}
 
 	return nil
+}
+
+// mayDeliveryReceipt asks MayDeliveryReceipt about the message's chat: the group's ID, or the
+// sender's service ID for a 1:1 chat. A group whose ID can't be derived counts as withheld.
+func (cli *Client) mayDeliveryReceipt(ctx context.Context, content *signalpb.Content, sender libsignalgo.ServiceID) bool {
+	if cli.MayDeliveryReceipt == nil {
+		return true
+	}
+	data := content.GetDataMessage()
+	if data == nil {
+		data = content.GetEditMessage().GetDataMessage()
+	}
+	var groupID types.GroupIdentifier
+	if mk := data.GetGroupV2().GetMasterKey(); mk != nil {
+		if len(mk) != libsignalgo.GroupMasterKeyLength {
+			return false
+		}
+		var err error
+		groupID, err = groupIdentifierFromMasterKey(masterKeyFromBytes(libsignalgo.GroupMasterKey(mk)))
+		if err != nil {
+			zerolog.Ctx(ctx).Err(err).Msg("Failed to derive group ID for a delivery receipt")
+			return false
+		}
+	}
+	return cli.MayDeliveryReceipt(groupOrUserID(groupID, sender))
 }
 
 func groupOrUserID(groupID types.GroupIdentifier, userID libsignalgo.ServiceID) string {

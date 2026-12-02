@@ -41,6 +41,11 @@ type Client struct {
 	Store *store.Device
 	Log   zerolog.Logger
 
+	// MayDeliveryReceipt, when set, decides whether an automatic delivery receipt goes out for a
+	// message in chatID (a group ID, or the sender's service ID for a 1:1 chat). Nil sends them
+	// all, as upstream does. The message is handled either way.
+	MayDeliveryReceipt func(chatID string) bool
+
 	senderCertificateWithE164 *libsignalgo.SenderCertificate
 	senderCertificateNoE164   *libsignalgo.SenderCertificate
 	senderCertificateCache    sync.Mutex

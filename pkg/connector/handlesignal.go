@@ -72,6 +72,8 @@ func (s *SignalClient) handleSignalEvent(rawEvt events.SignalEvent) bool {
 		return s.handleSignalMessageRequestResponse(evt)
 	case *events.Call:
 		return s.Main.Bridge.QueueRemoteEvent(s.UserLogin, s.wrapCallEvent(evt)).Success
+	case *events.ChatState:
+		return s.handleSignalChatState(evt)
 	case *events.ContactList:
 		s.handleSignalContactList(evt)
 	case *events.ACIFound:

@@ -84,6 +84,9 @@ func (cli *Client) StorageSync(ctx context.Context) {
 func (cli *Client) processStorageInTxn(ctx context.Context, update *StorageUpdate) error {
 	log := zerolog.Ctx(ctx)
 	var changedContacts []*types.Recipient
+	var chatStates []*events.ChatState
+	oldPinned := pinnedChatKeys(cli.Store.AccountRecord)
+	accountChanged := false
 	for _, record := range update.NewRecords {
 		switch data := record.StorageRecord.GetRecord().(type) {
 		case *signalpb.StorageRecord_Contact:
@@ -146,6 +149,8 @@ func (cli *Client) processStorageInTxn(ctx context.Context, update *StorageUpdat
 			if topLevelChanged {
 				changedContacts = append(changedContacts, recipient)
 			}
+			chatStates = append(chatStates, &events.ChatState{ThreadACI: aci, ThreadPNI: pni, Archived: contact.Archived,
+				MarkedUnread: contact.MarkedUnread, MutedUntil: storageMutedUntil(contact.MutedUntilTimestamp)})
 		case *signalpb.StorageRecord_GroupV2:
 			if len(data.GroupV2.MasterKey) != libsignalgo.GroupMasterKeyLength {
 				log.Warn().Msg("Invalid group master key length")
@@ -157,9 +162,12 @@ func (cli *Client) processStorageInTxn(ctx context.Context, update *StorageUpdat
 				return fmt.Errorf("failed to store group master key for %s: %w", groupID, err)
 			}
 			log.Debug().Stringer("group_id", groupID).Msg("Stored group master key from storage service")
+			chatStates = append(chatStates, &events.ChatState{GroupID: groupID, Archived: data.GroupV2.Archived,
+				MarkedUnread: data.GroupV2.MarkedUnread, MutedUntil: storageMutedUntil(data.GroupV2.MutedUntilTimestamp)})
 		case *signalpb.StorageRecord_Account:
 			log.Trace().Any("account_record", data.Account).Msg("Found account record")
 			cli.Store.AccountRecord = data.Account
+			accountChanged = true
 			if len(data.Account.ProfileKey) == libsignalgo.ProfileKeyLength {
 				err := cli.Store.RecipientStore.StoreProfileKey(ctx, cli.Store.ACI, libsignalgo.ProfileKey(data.Account.ProfileKey))
 				if err != nil {
@@ -179,6 +187,7 @@ func (cli *Client) processStorageInTxn(ctx context.Context, update *StorageUpdat
 			log.Warn().Type("type", data).Str("item_id", record.StorageID).Msg("Unknown storage record type")
 		}
 	}
+	cli.emitChatStates(chatStates, oldPinned, accountChanged)
 	if len(changedContacts) > 0 {
 		go cli.handleEvent(&events.ContactList{
 			Contacts: changedContacts,

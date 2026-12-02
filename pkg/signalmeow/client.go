@@ -74,6 +74,8 @@ type Client struct {
 	storageSyncLock   sync.Mutex
 	storageSyncQueued atomic.Bool
 	storageVersion    uint64
+	chatStatesLock    sync.Mutex
+	chatStates        map[string]*events.ChatState
 	storageRecords    []string
 
 	writeCallbackCounter chan time.Time
